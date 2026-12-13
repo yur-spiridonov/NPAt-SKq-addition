@@ -1,141 +1,141 @@
 # NPAt-algorithm
 
-**IEEE 754 double addition on the integer ALU — bit-exact with the standard and with fewer operations than the software implementation of the IEEE 754 standard (Berkeley SoftFloat)**
+**Сложение IEEE 754 double на целочисленном АЛУ — бит-в-бит со стандартом и меньше операций, чем у программной реализации стандарта IEEE 754 (Berkeley SoftFloat)**
 
-NPAt SKq is an algorithm built on the NPAT concept. In this concept a number is an integer K with an explicitly given scale (unit interval) μ, not a normalized mantissa 1.M · 2^e as in the classical exponential representation. The concept lets arithmetic be done as integer operations on K and makes it more efficient. SKq is an algorithm based on the NPAT concept that produces a result bit-exact with the algorithm of the IEEE 754 standard.
+NPAt SKq — алгоритм, построенный на концепции NPAT. В ней число — это целое K с явно заданным масштабом (единичным интервалом) μ, а не нормализованная мантисса 1.M · 2^e, как в классическом экспоненциальном представлении. Эта концепция позволяет выполнять арифметику как целочисленные операции над K и делает её эффективнее. SKq — это алгоритм на основе концепции NPAT, позволяющий получить результат, бит-в-бит соответствующий алгоритму стандарта IEEE 754.
 
-This repository is part of the NPAt research project. A detailed description of the NPAT concept (integer K, scale μ, accuracy flags) and its theoretical foundation: [NPAt-Core-Research](https://github.com/yur-spiridonov/NPAt-Core-Research).
+Этот репозиторий — часть исследовательского проекта NPAt. Подробное описание концепции NPAT (целое K, масштаб μ, признаки точности) и её теоретическое обоснование: [NPAt-Core-Research](https://github.com/yur-spiridonov/NPAt-Core-Research).
 
-### What it is
+### Что это
 
-**NPAt SKq** runs on the integer ALU only (no FPU instructions) and gives **exactly the same result as IEEE 754 double addition, bit for bit**.
+**NPAt SKq** работает только на целочисленном АЛУ (без команд FPU) и даёт **точно тот же результат, что сложение IEEE 754 double, бит-в-бит**.
 
-## The NPAt SKq format
+## Формат NPAt SKq
 
-In SKq a number is X = ±K · μ, where K and μ are the same quantities as in the NPAT concept: K is an integer (53 bits), μ is the scale. It is stored as two integers: the exponent E gives μ, and the word Kx is the same K together with its sign, written into the adder register:
-
-```
-E   — exponent with a bias of 1074 (E >= 0 for every double): μ = 2^(E − 1074)
-Kx  — signed 64-bit integer in two's complement: Kx = ±K · 8,
-      i.e. ±K shifted left by 3 bits; the 3 low bits are the adder's working room,
-      the flag q is written into the lowest of them during an addition
-
-X = ±K · μ,   K = |Kx| / 8;    zero: Kx = 0, E = 0
-```
-
-The bias 1074 is chosen so that the smallest double in magnitude, 2^−1074, has E = 0; the exponent is then never negative. This smallest number is subnormal. In SKq subnormal numbers are numbers with equal rights, the same as all the others: they are integers K with the smallest scale μ = 2^−1074, and they are added by the same code, with no special case.
-
-- **S** — sign. It is part of Kx — a signed integer in two's complement.
-- **K** — integer, 53 bits (like the double mantissa); the leading one is stored explicitly.
-- **q** — the only extra flag of the adder, kept in the lowest bit of Kx: "non-zero bits were shifted out during alignment".
-
-The three low bits of Kx are the adder's working room, like the three extra guard bits of a hardware adder. In SKq they are simply the three low bits of the word Kx, the lowest of which is the extra flag q.
-
-### One addition
-
-A and B are the Kx words of the two addends: A of the addend with the larger exponent, B of the one with the smaller; E_A is the exponent of A; d is the difference of the exponents (d ≥ 0).
+В SKq число — это X = ±K · μ, где K и μ — те же величины, что в концепции NPAT: K — целое (53 разряда), μ — масштаб. Хранится оно как два целых: порядок E задаёт μ, а слово Kx — это то же K вместе со знаком, записанное в регистр сумматора:
 
 ```
-1. Alignment      Bs = B >> d            shift right by d bits, keeping the sign
-                  q = 1 if the shifted-out bits are not all zero
-                  E = E_A                the exponent of the sum is that of A
-2. Sum            c = A + Bs             addition and subtraction are the same operation
-3. Normalization  carry:                 c is shifted right by 1, E = E + 1
-                                         (if the shifted-out bit is 1, then q = 1)
-                  lost leading bits:     c is shifted left by s, E = E − s
-                                         (s — by how many bits the leading one of c
-                                         fell below its place; E does not go below 0)
-4. Rounding       c = c | q              q is written into the lowest bit of c (bitwise OR)
-                  k0 = (c >> 3) & 1      the lowest bit of K (bit number 3 of the word c)
-                  K = (c + 3 + k0) >> 3  K + 1 if the dropped part is more than ½, or equal to ½ and K is odd
-                  if K = 0, then E = 0   zero is always stored with the smallest exponent
+E   — порядок со сдвигом на 1074 (E >= 0 для любого double): μ = 2^(E − 1074)
+Kx  — 64-разрядное целое со знаком в дополнительном коде: Kx = ±K · 8,
+      то есть ±K, сдвинутое влево на 3 разряда; три младших разряда — запас сумматора,
+      в младший из них при сложении записывается признак q
+
+X = ±K · μ,   K = |Kx| / 8;    нуль: Kx = 0, E = 0
 ```
 
-A shift that keeps the sign (arithmetic shift) always rounds down, to the smaller integer, for positive and negative B alike. So the exact value is B / 2^d = Bs + f, where 0 ≤ f < 1, and f > 0 only if q = 1. For example, with d = 2: B = 13 → 13 / 4 = 3.25, Bs = 3, q = 1; B = −13 → −3.25, Bs = −4, q = 1 (−4 + 0.75). Thanks to this, the sum and the rounding that follow are the same for either sign.
+Сдвиг 1074 выбран так, чтобы самое малое по модулю число double, 2^−1074, имело E = 0; тогда порядок никогда не бывает отрицательным. Это наименьшее число — субнормальное. В SKq субнормальные числа — равноправные числа, такие же, как все остальные: это целые K с наименьшим масштабом μ = 2^−1074, и их складывает тот же код, без особого случая.
 
-At rounding, the three low bits of c are the part being dropped, in eighths of the lowest bit of K: 100 is exactly ½, 101…111 is more than ½, 000…011 is less than ½. If non-zero bits were shifted out during alignment (q = 1), the operation c | q turns 100 into 101: slightly more than a half is no longer "exactly ½". Adding 3 gives a carry into K, i.e. K + 1, for 101 and above; adding k0 also gives a carry for exactly 100 when K is odd (rounding to even). The shift by 3 drops the working bits. If rounding up gives K = 2^53, the exponent is not changed: the value K · μ is the same, and normalization takes place at the next addition.
+- **S** — знак. Он входит в Kx — целое со знаком в дополнительном коде.
+- **K** — целое, 53 разряда (как мантисса double); старшая единица хранится явно.
+- **q** — единственный дополнительный признак сумматора, хранящийся в младшем разряде Kx: «при выравнивании выпали ненулевые разряды».
 
-Step 4 is there for compatibility with the standard: in IEEE 754 the result of an addition is rounded to the double format, and SKq rounds it the same way to match the standard bit for bit. The NPAT concept itself does not require this.
+Три младших разряда Kx — рабочий запас сумматора, как три дополнительных сторожевых разряда аппаратного сумматора. В SKq это просто три младших разряда слова Kx, самый младший из которых — дополнительный признак q.
 
-Everything is done in two's complement: sign and magnitude are never separated, there is no sign logic, no magnitude comparison, no packing or unpacking of the IEEE 754 bit format. The operands of every addition are the already rounded results, as in IEEE 754, so every result matches the hardware.
+### Одно сложение
 
-Source code: npat\_skq.h (one header; the general addition is about 85 lines of code).
+A и B — слова Kx двух слагаемых: A — слагаемого с большим порядком, B — с меньшим; E\_A — порядок A; d — разность порядков (d ≥ 0).
 
-### Usage
+```
+1. Выравнивание   Bs = B >> d            сдвиг вправо на d разрядов с сохранением знака
+                  q = 1, если выпавшие при сдвиге разряды не все нули
+                  E = E_A                порядок суммы — порядок A
+2. Сумма          c = A + Bs             сложение и вычитание — одна и та же операция
+3. Нормализация   перенос:                c сдвигается вправо на 1, E = E + 1
+                                         (если выпавший разряд равен 1, то q = 1)
+                  потеря старших разрядов: c сдвигается влево на s, E = E − s
+                                         (s — на сколько разрядов старшая единица c
+                                         оказалась ниже своего места; E не опускается ниже 0)
+4. Округление     c = c | q              q записывается в младший разряд c (поразрядное ИЛИ)
+                  k0 = (c >> 3) & 1      младший разряд K (разряд номер 3 слова c)
+                  K = (c + 3 + k0) >> 3  K + 1, если отброшенная часть больше ½ или равна ½ при нечётном K
+                  если K = 0, то E = 0   нуль всегда хранится с наименьшим порядком
+```
 
-A ready-to-use summation module is npat\_skq\_sum.h (it includes npat\_skq.h). Addends and the result are ordinary `double` values; the SKq format is used only inside. Here are two ways to add the numbers 1.5 and −0.25:
+Сдвиг с сохранением знака (арифметический) всегда округляет вниз, к меньшему целому, — и для положительных, и для отрицательных B. Поэтому точное значение B / 2^d = Bs + f, где 0 ≤ f < 1, а f > 0 только при q = 1. Например, при d = 2: B = 13 → 13 / 4 = 3.25, Bs = 3, q = 1; B = −13 → −3.25, Bs = −4, q = 1 (−4 + 0.75). Благодаря этому сумма и округление дальше выполняются одинаково для любого знака.
+
+При округлении три младших разряда c — это отбрасываемая часть в восьмых долях младшего разряда K: 100 — ровно ½, 101…111 — больше ½, 000…011 — меньше ½. Если при выравнивании выпали ненулевые разряды (q = 1), операция c | q делает 100 равным 101: чуть больше половины — это уже не «ровно ½». Прибавление 3 даёт перенос в K, то есть K + 1, при 101 и выше; прибавление k0 даёт перенос ещё и при ровно 100, если K нечётное (округление к чётному). Сдвиг на 3 отбрасывает рабочие разряды. Если округление вверх дало K = 2^53, порядок не меняется: значение K · μ то же, а нормализация выполнится при следующем сложении.
+
+Шаг 4 нужен для совместимости со стандартом: в IEEE 754 результат сложения округляется до формата double, и SKq округляет его так же, чтобы совпасть со стандартом бит-в-бит. Концепция NPAT сама по себе этого не требует.
+
+Всё выполняется в дополнительном коде: знак и модуль не разделяются, нет логики знаков, нет сравнения модулей, нет упаковки и распаковки битового формата IEEE 754. Операнды каждого сложения — уже округлённые результаты, как и в IEEE 754, поэтому каждый результат совпадает с аппаратным.
+
+Исходный код: npat\_skq.h (один заголовочный файл; общее сложение — около 85 строк кода).
+
+### Использование
+
+Готовый модуль суммирования — npat\_skq\_sum.h. Слагаемые и результат записываются в `double`. Рассмотрим два сценария сложения чисел 1.5 и −0.25:
 
 ```cpp
 #include "npat_skq_sum.h"
 
-// Way 1: sum of an array
-double data[] = { 1.5, -0.25 };      // an array of two addends
+// Сценарий 1: сумма массива
+double data[] = { 1.5, -0.25 };      // массив из двух слагаемых
 double s = npatskq::sum(data, 2);    // s = 1.25
 
-// Way 2: running sum — addends are added one at a time
-npatskq::Sum acc;                    // running sum, starts at 0
+// Сценарий 2: накопитель — слагаемые прибавляются по одному
+npatskq::Sum acc;                    // накопитель, начальное значение 0
 acc += 1.5;                          // acc = 1.5
 acc += -0.25;                        // acc = 1.25
-double r = acc.value();              // the sum as a double: r = 1.25
+double r = acc.value();              // сумма как double: r = 1.25
 ```
 
-Way 1 is convenient when all addends are already in an array; way 2 when they arrive one at a time (in a loop, from a file, from a sensor). In both cases the result is bit-exact with the same additions in IEEE 754 double. An example with a check: example\_sum.cpp.
+Сценарий 1 — когда все слагаемые уже лежат в массиве; сценарий 2 — когда они поступают по одному (в цикле, из файла, от датчика). В обоих случаях результат совпадает бит-в-бит с теми же сложениями в IEEE 754 double. Пример с проверкой — example\_sum.cpp.
 
-### Precision parameter t
+### Параметр точности t
 
-The precision is set by the preset template parameter `t` (4 to 53 bits, default 53). The summation loop is the same for any t. The exponent range is always that of double. In this implementation t is a template parameter for speed: the compiler substitutes ready constants. The algorithm itself does not depend on t, so t can also be an ordinary variable and be changed while the program runs.
+Точность задаётся предустановленным параметром шаблона `t` (от 4 до 53 разрядов, по умолчанию 53). Цикл суммирования одинаков для любого t. При любом t диапазон чисел такой же, как у double: от 2^−1074 до примерно 1.8·10^308; от t зависит только число разрядов K. В этой реализации t задаётся параметром шаблона ради скорости: компилятор подставляет готовые константы. Сам алгоритм от t не зависит, поэтому t можно сделать и обычной переменной и менять во время работы программы.
 
-| t | Corresponds to | Check |
+| t | Соответствует | Проверка |
 | --- | --- | --- |
-| 53 | IEEE 754 double | bit-exact with the hardware FPU |
-| 24 | IEEE 754 float | bit-exact with the hardware FPU (in the float range) |
-| 4…53 | any | — |
+| 53 | IEEE 754 double | бит-в-бит с аппаратным FPU |
+| 24 | IEEE 754 float | бит-в-бит с аппаратным FPU (в диапазоне float) |
+| 4…53 | любая | — |
 
-## Comparison
+## Сравнение
 
-The purpose of the comparison is to show how much one addition costs in NPAt SKq compared with the algorithm of the IEEE 754 standard. The standard's algorithm is one, but it is implemented by different means: in hardware (FPU) and in software (SoftFloat). NPAt SKq is a different algorithm that gives the same result. The result is the same in all cases, bit for bit; only the cost of getting it is compared.
+Цель сравнения — показать, сколько стоит одно сложение в NPAt SKq по сравнению с алгоритмом стандарта IEEE 754. Алгоритм стандарта один, но реализуется разными средствами: аппаратно (FPU) и программно (SoftFloat). NPAt SKq — другой алгоритм, дающий тот же результат. Результат во всех случаях один и тот же, бит-в-бит; сравнивается только цена его получения.
 
-The cost is measured in two ways:
+Цена измеряется двумя способами:
 
-- **by the number of operations** in the text of the algorithm — this measure depends neither on the processor nor on the compiler and shows the algorithm itself (Part 3);
-- **by the time in cycles** on a modern processor — this measure is practical, but depends on the processor and the compiler (Part 1).
+- **временем в тактах** на современном процессоре — эта мера практическая, но зависит от процессора и компилятора (часть 1);
+- **числом операций** по тексту алгоритма — эта мера не зависит ни от процессора, ни от компилятора и показывает сам алгоритм (часть 3).
 
-All algorithms get the same data, and every result is checked against the hardware FPU on all 64 bits.
+Все алгоритмы получают одни и те же данные, и каждый результат сверяется с аппаратным FPU по всем 64 битам.
 
-NPAt SKq is compared with:
+NPAt SKq сравнивается:
 
-- the **hardware FPU** (the reference result);
-- **SoftFloat-lite** — the IEEE 754 addition algorithm of Berkeley SoftFloat 3e (the standard software implementation of IEEE 754), reduced to the same task: no NaN, infinities or overflow, no exception flags (the flags by which IEEE 754 reports an inexact result, overflow, etc.), only one rounding mode — to nearest-even.
+- с **аппаратным FPU** (эталонный результат);
+- с **SoftFloat-lite** — алгоритмом сложения IEEE 754 из Berkeley SoftFloat 3e (стандартной программной реализации IEEE 754), сокращённым до той же задачи: без NaN, бесконечностей и переполнения, без флагов исключений (признаков, которыми IEEE 754 сообщает о неточном результате, переполнении и т. п.), только один режим округления — к ближайшему чётному.
 
-NPAt SKq has the same limitations, so the comparison is made under equal conditions.
+У NPAt SKq те же ограничения, поэтому сравнение проводится в равных условиях.
 
-|  | Result | Operations per addition\* | Cycles on a modern processor\*\* |
+|  | Результат | Операций на сложение\* | Тактов на современном процессоре\*\* |
 | --- | --- | --- | --- |
-| Hardware FPU | reference | 1 instruction | 2.3 |
-| SoftFloat-lite | bit-exact | 39.5 | 16.2 |
-| **NPAt SKq** | **bit-exact** | **24.3** (38% fewer than SoftFloat-lite) | **9.9** (1.6 times faster than SoftFloat-lite) |
+| Аппаратный FPU | эталон | 1 команда | 2.3 |
+| SoftFloat-lite | бит-в-бит | 39.5 | 16.2 |
+| **NPAt SKq** | **бит-в-бит** | **24.3** (на 38% меньше, чем у SoftFloat-lite) | **9.9** (в 1.6 раза быстрее SoftFloat-lite) |
 
-\* Operations are counted from the text of the algorithm itself and do not depend on the processor or compiler. The count is done by the program opcount.cpp in this repository (see Part 3). Only arithmetic and logical operations are counted; with yes/no decisions and memory reads added, NPAt SKq takes 31% fewer cycles than SoftFloat-lite on a simple processor (Part 3). \*\* Time is measured with the processor counter rdtsc. It runs at a constant rate, independent of the working frequency of the processor, so the absolute values change from run to run while the ratio between the algorithms is kept: in different runs NPAt SKq was 1.58–1.67 times faster than SoftFloat-lite. Mean over the three tests, measured by the program npat\_benchmark.cpp in this repository, built with MSVC (Release x64) (see Part 1).
+\* Операции подсчитаны по тексту самого алгоритма и не зависят от процессора и компилятора. Подсчёт выполняет программа opcount.cpp из этого репозитория (см. часть 3). Учтены только арифметические и логические операции; если добавить решения «да/нет» и чтения из памяти, то на простом процессоре NPAt SKq тратит на 31% тактов меньше, чем SoftFloat-lite (часть 3). \*\* Время измерено счётчиком процессора rdtsc. Он идёт с постоянной частотой, независимо от рабочей частоты процессора, поэтому абсолютные значения меняются от запуска к запуску, а соотношение между алгоритмами сохраняется: в разных запусках NPAt SKq был быстрее SoftFloat-lite в 1.58–1.67 раза. Среднее по трём тестам, измерено программой npat\_benchmark.cpp из этого репозитория, собранной в MSVC (Release x64) (см. часть 1).
 
-A software implementation of addition cannot, in general, outrun the hardware FPU, where addition is a single instruction. What matters for the algorithm is the comparison with a software implementation of the same standard on the same integer hardware.
+Программная реализация сложения в общем случае не может обогнать аппаратный FPU, где сложение — одна команда. Для алгоритма важно сравнение с программной реализацией того же стандарта на том же целочисленном оборудовании.
 
-**Special case — the same addend many times** (`x1 + x2 + x2 + ...`): the function `sum_const()` computes the alignment and rounding of the addend once for each binary exponent of the sum (while the sum stays between two neighbouring powers of two), and every step becomes one integer addition. The result is still bit-exact with the standard, and the speed is about 1 cycle per step, faster than the hardware FPU. But only in this special case (see Part 2).
+**Частный случай — одно и то же слагаемое много раз** (`x1 + x2 + x2 + ...`): функция `sum_const()` вычисляет выравнивание и округление слагаемого один раз для каждого двоичного порядка суммы (пока сумма лежит между двумя соседними степенями двойки), и каждый шаг становится одним целочисленным сложением. Результат остаётся бит-в-бит со стандартом, а скорость — около 1 такта на шаг, быстрее аппаратного FPU. Но только в этом частном случае (см. часть 2).
 
-## Build and run
+## Сборка и запуск
 
-All programs use the header npat\_skq.h; npat\_benchmark.cpp and opcount.cpp also use sf\_lite.h, the example example\_sum.cpp uses npat\_skq\_sum.h. The headers, the `.cpp` files and the project files are in one folder.
+Все файлы лежат в одной папке; проекты для Visual Studio и CMake уже настроены.
 
-Download the repository (on GitHub: **Code → Download ZIP**) and unpack it.
+Скачайте репозиторий (на GitHub: **Code → Download ZIP**) и распакуйте его.
 
-**Visual Studio 2022** — the projects are already set up:
+**Visual Studio 2022** — проекты уже настроены:
 
-1. Open the file `NPAt_algorithm.sln` (double-click).
-2. Choose the program: right-click the project (`npat_benchmark`, `npat_benchmark_const`, `opcount`, `npat_test`, `npat_demo_precision` or `example_sum`) → **Set as Startup Project**.
-3. Select **Release** and **x64**, press **Ctrl+F5**.
+1. Откройте файл `NPAt_algorithm.sln` (двойной щелчок).
+2. Выберите программу: правый щелчок по проекту (`npat_benchmark`, npat\_benchmark\_const, `opcount`, `npat_test, npat_demo_precision` или `example_sum`) → **Set as Startup Project**.
+3. Выберите **Release** и **x64**, нажмите **Ctrl+F5**.
 
-The built programs appear in the folder `bin\Release`.
+Собранные программы появляются в папке `bin\Release`.
 
-**Important:** for measurements be sure to select **Release**. When the solution is opened for the first time, Visual Studio selects Debug; there optimization is off, all programs run several times slower, and the ratio between the algorithms is distorted. The results themselves stay correct. For stable numbers, a laptop is better plugged in, with other programs closed.
+**Важно:** для замеров обязательно выберите **Release**. При первом открытии решения Visual Studio выбирает Debug; в нём оптимизация выключена, все программы работают в несколько раз медленнее, и соотношение между алгоритмами искажается. Результаты при этом остаются верными.
 
 **GCC / Clang (CMake):**
 
@@ -144,64 +144,64 @@ cmake -S . -B build
 cmake --build build
 ```
 
-## Part 1 — Benchmark
+## Часть 1 — Бенчмарк
 
-Source code: npat\_benchmark.cpp. The program runs three tests:
+Исходный код: npat\_benchmark.cpp. Программа выполняет три теста. Данные тестов 2 и 3 формируются генератором случайных чисел с фиксированным начальным значением, поэтому при каждом запуске они одинаковы:
 
-1. `x1 + x2 + x2 + ...` — the same addend (x1 = 100, x2 = −0.1), 16,384,000 additions, computed by the general function `add()`;
-2. sum of an array of 16,384 random addends ±(1…2)·2^k, k = −20…20; the array is passed 1000 times — 16,384 × 1000 = 16,384,000 additions;
-3. heavy cancellation — every second addition nearly cancels the sum; an array of 16,384 addends is passed 1000 times — 16,384,000 additions.
+1. `x1 + x2 + x2 + ...` — одно и то же слагаемое (x1 = 100, x2 = −0.1), 16 384 000 сложений, вычисляется общей функцией `add()`;
+2. сумма массива из 16 384 случайных слагаемых ±(1…2)·2^k, k = −20…20; массив проходится 1000 раз — 16 384 × 1000 = 16 384 000 сложений;
+3. сильное взаимное уничтожение — каждое второе сложение почти обнуляет сумму; массив из 16 384 слагаемых проходится 1000 раз — 16 384 000 сложений.
 
-Every result is checked bit for bit against the hardware FPU. The row *NPAt SKq (double input)* is the case where the addends arrive as ordinary `double` numbers and are converted to the SKq format inside the loop.
+Каждый результат проверяется бит-в-бит по аппаратному FPU. Строка *NPAt SKq (double input)* — случай, когда слагаемые приходят обычными числами `double` и переводятся в формат SKq внутри цикла.
 
-Results (Intel Core i5-11320H, MSVC Release x64, cycles per addition):
+Результаты (Intel Core i5-11320H, MSVC Release x64, тактов на сложение):
 
-|  | Test 1 | Test 2 | Test 3 | Mean | Relative to SoftFloat-lite |
+|  | Тест 1 | Тест 2 | Тест 3 | Среднее | По сравнению с SoftFloat-lite |
 | --- | --- | --- | --- | --- | --- |
-| Hardware FPU | 2.44 | 2.31 | 2.25 | 2.33 | ×6.88 |
+| Аппаратный FPU | 2.44 | 2.31 | 2.25 | 2.33 | ×6.88 |
 | SoftFloat-lite | 14.28 | 19.43 | 14.86 | 16.19 | ×1.00 |
 | **NPAt SKq** | **9.06** | **8.95** | **11.72** | **9.91** | **×1.63** |
 | NPAt SKq (double input) | 9.06 | 8.83 | 13.36 | 10.42 | ×1.57 |
 
-All results are bit-exact with the hardware FPU.
+Все результаты совпадают с аппаратным FPU бит-в-бит.
 
-The measurements were made on an Intel Core i5-11320H processor (3.20 GHz), MSVC compiler (Visual Studio 2022), Release x64. The absolute cycle counts will differ on another processor, but the ratio between the algorithms is kept, because both run on the same integer ALU. For example, on an Intel Xeon 2.1 GHz with the GCC 13 compiler NPAt SKq is 1.65 times faster than SoftFloat-lite (here, 1.63 times). A modern processor guesses in advance which way a yes/no condition will go and starts executing that branch without waiting for the check. If the guess is right, time is saved; if it is wrong, the work already started is thrown away and 15–20 cycles are lost. NPAt SKq has fewer such conditions, and they depend less on the data (for example, on the signs of the addends), so it loses less on wrong guesses. This is a property of the algorithm itself, not a measurement error. The gain that does not depend on the processor or compiler is shown by the operation count in Part 3.
+Замеры выполнены на процессоре Intel Core i5-11320H (3.20 ГГц), компилятор MSVC (Visual Studio 2022), Release x64. Абсолютные значения тактов на другом процессоре будут другими, но соотношение между алгоритмами сохраняется, потому что оба работают на одном и том же целочисленном АЛУ. Например, на Intel Xeon 2.1 ГГц с компилятором GCC 13 NPAt SKq быстрее SoftFloat-lite в 1.65 раза (здесь — в 1.63). Современный процессор заранее угадывает, по какой ветке пойдёт условие «да/нет», и начинает выполнять её, не дожидаясь проверки. Если он угадал, время экономится; если ошибся, начатая работа отбрасывается и теряется 15–20 тактов. У NPAt SKq таких условий меньше, и они реже зависят от данных (например, от знаков слагаемых), поэтому он теряет на таких ошибках меньше. Это свойство самого алгоритма, а не ошибка измерения. Выигрыш, не зависящий от процессора и компилятора, показывает подсчёт операций в части 3.
 
-## Part 2 — Special case: a constant addend
+## Часть 2 — Частный случай: постоянное слагаемое
 
-Source code: npat\_benchmark\_const.cpp — a separate benchmark for this special case; the function `sum_const()` is in npat\_skq.h. `sum_const()` is a speed-up possible only when one of the addends does not change. The general algorithm `add()` on such data (x1 = 100, x2 = −0.1) is measured in Part 1, test 1: it is slower than the FPU. So the speed above the FPU comes only from `sum_const()`.
+Исходный код: npat\_benchmark\_const.cpp — отдельный бенчмарк для этого частного случая; функция `sum_const()` — в npat\_skq.h. `sum_const()` — ускорение, возможное только когда одно из слагаемых не меняется.
 
-For `x1 + x2 + x2 + ...` every step is still a full IEEE 754 addition with rounding, and the result is bit-exact with the standard.
+Для `x1 + x2 + x2 + ...` каждый шаг остаётся полным сложением IEEE 754 с округлением, и результат совпадает со стандартом бит-в-бит.
 
-The inputs below are close to the data on which the results published earlier in this repository were obtained. For each set 16,384,000 additions are done; the table gives the mean number of cycles per addition (Intel Core i5-11320H, MSVC Release x64):
+Входные данные ниже близки к данным, на которых были получены результаты, опубликованные ранее в этом репозитории. Для каждого набора выполняется 16 384 000 сложений; в таблице — среднее число тактов на одно сложение (Intel Core i5-11320H, MSVC Release x64):
 
-| Inputs | Hardware FPU | **NPAt SKq, sum\_const()** | sum\_const() relative to FPU |
+| Входные данные | Аппаратный FPU | **NPAt SKq, sum\_const()** | sum\_const() по сравнению с FPU |
 | --- | --- | --- | --- |
-| x1 = 100, x2 = −0.1 | 2.36 | **0.89** | 2.67 times faster |
-| subnormal addend (x2 = −9.999e−312) | 2.48 | **1.02** | 2.42 times faster |
-| fractional (0.125 / 0.625) | 2.36 | **0.88** | 2.68 times faster |
-| large integers (e+06 / e+09) | 2.34 | **1.51** | 1.55 times faster |
-| extreme magnitudes (e+200) | 2.28 | **0.88** | 2.59 times faster |
-| small normal, subtraction (1e−300 / −3e−305) | 2.36 | **0.91** | 2.61 times faster |
+| x1 = 100, x2 = −0.1 | 2.36 | **0.89** | в 2.67 раза быстрее |
+| субнормальное слагаемое (x2 = −9.999e−312) | 2.48 | **1.02** | в 2.42 раза быстрее |
+| дробные (0.125 / 0.625) | 2.36 | **0.88** | в 2.68 раза быстрее |
+| большие целые (e+06 / e+09) | 2.34 | **1.51** | в 1.55 раза быстрее |
+| крайние порядки (e+200) | 2.28 | **0.88** | в 2.59 раза быстрее |
+| малые нормальные, вычитание (1e−300 / −3e−305) | 2.36 | **0.91** | в 2.61 раза быстрее |
 
-All results are bit-exact with the hardware FPU (MSVC Release x64).
+Все результаты совпадают с аппаратным FPU бит-в-бит (MSVC Release x64).
 
-`sum_const()` is faster than the hardware FPU because an integer addition takes 1 cycle, while a floating-point addition has a latency of 3–4 cycles, and every step waits for the result of the previous one. **This is a property of the special case, not of floating-point addition in general**: for different addends the speed of NPAt SKq is the one shown in Part 1.
+`sum_const()` быстрее аппаратного FPU потому, что целочисленное сложение занимает 1 такт, а сложение с плавающей точкой — 3–4 такта задержки, и каждый шаг ждёт результата предыдущего. **Это свойство частного случая, а не сложения с плавающей точкой вообще**: для разных слагаемых скорость NPAt SKq — та, что показана в части 1.
 
-## Part 3 — Operation count
+## Часть 3 — Подсчёт операций
 
-Source code: opcount.cpp. Every operation of both algorithms is counted by marks placed by hand under the same rules: **OP** — arithmetic or logical operation, **BR** — a yes/no decision, **LD** — reading an addend from memory. The marked copies of the algorithms run on the benchmark data and are checked bit for bit.
+Исходный код: opcount.cpp. Каждая операция обоих алгоритмов — SoftFloat-lite и NPAt SKq — учитывается метками, расставленными вручную по одним и тем же правилам: **OP** — арифметическая или логическая операция, **BR** — решение «да/нет», **LD** — чтение слагаемого из памяти. Копии алгоритмов с метками выполняются на данных бенчмарка и проверяются бит-в-бит.
 
-| Per addition | OP | BR | LD | Cycles of a simple processor (OP + 3·BR + 2·LD) |
+| На одно сложение | OP | BR | LD | Такты простого процессора (OP + 3·BR + 2·LD) |
 | --- | --- | --- | --- | --- |
 | SoftFloat-lite | 39.5 | 7.7 | 1 | 64.5 |
-| **NPAt SKq** | **24.3** | **5.3** | **2** | **44.3** (31% fewer than SoftFloat-lite) |
+| **NPAt SKq** | **24.3** | **5.3** | **2** | **44.3** (на 31% меньше, чем у SoftFloat-lite) |
 
-A simple processor is a model in which instructions are executed one at a time, with no parallel execution and no branch prediction (as in many microcontrollers, for example): an operation takes 1 cycle, a branch 3 cycles, a memory read 2 cycles.
+Простой процессор — модель, в которой команды выполняются по одной, без параллельного выполнения и без угадывания переходов (так работают, например, многие микроконтроллеры): операция — 1 такт, переход — 3 такта, чтение из памяти — 2 такта.
 
-## Part 4 — Addition at different precisions t
+## Часть 4 — Сложение с разной точностью t
 
-Source code: npat\_demo\_precision.cpp. The program computes the same sum `x1 + x2 + x2 + ...` (x1 = −3.45678998765432109, x2 = 9.87654321234567852, 999 additions in all) with the same function `add<t>()` at different precisions t — from 4 to 53 bits. This is the same general function `add()`, only with the precision given explicitly: `add()` without angle brackets means `add<53>()`. It shows how the result approaches the exact value as t grows. At t = 24 the result is bit-exact with the hardware float, at t = 53 with the hardware double: the same code gives both standard formats and any precision in between.
+Исходный код: npat\_demo\_precision.cpp. Программа вычисляет одну и ту же сумму `x1 + x2 + x2 + ...` (x1 = −3.45678998765432109, x2 = 9.87654321234567852, всего 999 сложений) одной и той же функцией `add<t>()` при разной точности t — от 4 до 53 разрядов. Это та же общая функция add(), только с явно указанной точностью: add() без угловых скобок означает add<53>(). Видно, как с ростом t результат приближается к точному. При t = 24 результат совпадает бит-в-бит с аппаратным float, при t = 53 — с аппаратным double: один и тот же код даёт оба стандартных формата и любую промежуточную точность.
 
 ```
    t | NPAt SKq result
@@ -217,46 +217,46 @@ Source code: npat\_demo\_precision.cpp. The program computes the same sum `x1 + 
   53 | 9.86320987914554098e+03   double (FPU): bit-exact
 ```
 
-## Verification
+## Проверка
 
-The benchmarks measure speed and also check agreement with the FPU, but only on their own data. To check the correctness of the algorithm itself, without timing, NPAt SKq was checked against the hardware FPU by the program npat\_test.cpp on much more varied data:
+Бенчмарки измеряют скорость и при этом проверяют совпадение с FPU, но только на своих данных. Чтобы проверить саму правильность алгоритма, без замера времени, NPAt SKq сверен с аппаратным FPU программой npat\_test.cpp на гораздо более разнообразных данных:
 
-- 5 million pairs built from random bits (normal and subnormal numbers, zero, nearly equal numbers of opposite signs);
-- 1.5 million additions in long chains with repeated cancellation;
-- 4 million additions with t = 24 against the hardware `float`;
-- `sum_const()`: 300,000 random sets (x1, x2, n), including subnormal numbers, exact ties and sign changes, and the six sets of Part 2 with 16,384,000 additions each.
+- 5 млн пар, построенных из случайных битов (нормальные и субнормальные числа, нуль, почти равные числа разных знаков);
+- 1.5 млн сложений в длинных цепочках с повторяющимся взаимным уничтожением;
+- 4 млн сложений с t = 24 против аппаратного `float`;
+- `sum_const()`: 300 000 случайных наборов (x1, x2, n), включая субнормальные числа, случаи ровно середины и смену знака, а также шесть наборов из части 2 по 16 384 000 сложений.
 
-No mismatches were found. Agreement was checked on all 64 bits of the double (all 32 bits of the float).
+Расхождений не найдено. Совпадение проверялось по всем 64 битам double (по всем 32 битам float).
 
-## Changes from the previous version
+## Изменения по сравнению с прежней версией
 
-The previous version of this repository (and the materials published on its basis) showed that NPAt adds numbers about twice as fast as the hardware FPU and is bit-exact with IEEE 754. The new check shows what this conclusion applies to.
+Прежняя версия этого репозитория (и опубликованные по ней материалы) показала, что NPAt складывает числа примерно в два раза быстрее аппаратного FPU и совпадает с IEEE 754 бит-в-бит. Новая проверка показывает, к чему этот вывод относится.
 
-- **For the special case the conclusion is confirmed.** All previous programs computed `x1 + (Z − 1) · x2` — the same addend at every step. For this case the speed-up is real: the function `sum_const()` on close input data is 1.4–2.7 times faster than the hardware FPU (Part 2) — the earlier publications reported 1.46–2.26 times — and is bit-exact with the standard.
-- **The conclusion does not extend to addition in general.** With different addends NPAt SKq is about 1.6 times faster than the software implementation of IEEE 754 and about 4 times slower than the hardware FPU (Part 1).
-- **The previous program was not always bit-exact with the standard.** It aligned the addend x2 once, before the loop, and did not recompute the alignment when the sum crossed a power of two. On 20,000 random sets (x1, x2, Z) it differed from the hardware result in 7.5% of cases. `sum_const()` recomputes the alignment at every such crossing and is bit-exact with the standard in all checks.
+- **Для частного случая вывод подтверждается.** Все прежние программы вычисляли `x1 + (Z − 1) · x2` — одно и то же слагаемое на каждом шаге. Для этого случая ускорение реально: функция `sum_const()` на близких входных данных быстрее аппаратного FPU в 1.4–2.7 раза (часть 2) — в прежних публикациях было в 1.46–2.26 раза — и совпадает со стандартом бит-в-бит.
+- **На сложение в общем случае вывод не распространяется.** С разными слагаемыми NPAt SKq примерно в 1.6 раза быстрее программной реализации IEEE 754 и примерно в 4 раза медленнее аппаратного FPU (часть 1).
+- **Прежняя программа не всегда совпадала со стандартом.** Она выравнивала слагаемое x2 один раз, до начала цикла, и не пересчитывала его, когда сумма переходила через степень двойки. На 20 000 случайных наборах (x1, x2, Z) она отличалась от аппаратного результата в 7.5% случаев.
 
-## Files
+## Файлы
 
-| File | Contents |
+| Файл | Содержание |
 | --- | --- |
-| npat\_skq.h | NPAt SKq: decode, add, encode; sum\_const for a constant addend |
-| npat\_skq\_sum.h | Ready-to-use summation module: sum() for an array and the running sum Sum |
-| example\_sum.cpp | Example of using the module, with a bit-exact check |
-| sf\_lite.h | SoftFloat-lite (the Berkeley SoftFloat 3e algorithm, BSD license) |
-| npat\_benchmark.cpp | Speed and bit-exactness: FPU, SoftFloat-lite, NPAt SKq |
-| npat\_benchmark\_const.cpp | Special case: a constant addend, sum\_const() against FPU |
-| opcount.cpp | Operation count of the algorithms |
-| npat\_test.cpp | Bit-exactness check on varied data (no timing) |
-| npat\_demo\_precision.cpp | Variable precision t = 4…53 |
-| README\_ru.md | This description in Russian |
-| NPAt\_algorithm.sln, \*.vcxproj | Visual Studio 2022 solution and projects |
-| CMakeLists.txt | Build with GCC / Clang via CMake |
+| npat\_skq.h | NPAt SKq: decode, add, encode; sum\_const для постоянного слагаемого |
+| npat\_skq\_sum.h | Готовый модуль суммирования: sum() для массива и накопитель Sum |
+| example\_sum.cpp | Пример использования модуля с проверкой бит-в-бит |
+| sf\_lite.h | SoftFloat-lite (алгоритм Berkeley SoftFloat 3e, лицензия BSD) |
+| npat\_benchmark.cpp | Скорость и совпадение бит-в-бит: FPU, SoftFloat-lite, NPAt SKq |
+| npat\_benchmark\_const.cpp | Частный случай: постоянное слагаемое, sum\_const() против FPU |
+| opcount.cpp | Подсчёт операций алгоритмов |
+| npat\_test.cpp | Проверка бит-в-бит на разнообразных данных (без замера времени) |
+| npat\_demo\_precision.cpp | Переменная точность t = 4…53 |
+| README.md | Это описание на английском |
+| NPAt\_algorithm.sln, \*.vcxproj | Решение и проекты Visual Studio 2022 |
+| CMakeLists.txt | Сборка в GCC / Clang через CMake |
 
-## Related repository
+## Связанный репозиторий
 
-| Repository | Description |
+| Репозиторий | Описание |
 | --- | --- |
-| [NPAt-Core-Research](https://github.com/yur-spiridonov/NPAt-Core-Research) | Full theoretical foundation of the NPAT concept |
+| [NPAt-Core-Research](https://github.com/yur-spiridonov/NPAt-Core-Research) | Полное теоретическое обоснование концепции NPAT |
 
-*Released for research and evaluation. NPAt SKq is a variant of an algorithm for adding finite floating-point numbers (including subnormals), based on the NPAT concept, that gives a result bit-exact with a reduced algorithm of the IEEE 754 standard — without checks for NaN, infinities, overflow and the other special cases of the standard. It is not the NPAt arithmetic covered by U.S. patent application (USPTO № 19/254,239). The file sf\_lite.h is derived from Berkeley SoftFloat 3e and is distributed under its BSD license.*
+*Опубликовано для исследования и оценки. NPAt SKq — вариант алгоритма суммирования конечных чисел с плавающей точкой (включая субнормальные) на основе концепции NPAT, дающий результат, бит-в-бит соответствующий облегчённому алгоритму стандарта IEEE 754 — без проверок на NaN, бесконечности, переполнение и другие особые случаи стандарта. Файл sf\_lite.h создан на основе Berkeley SoftFloat 3e и распространяется по его лицензии BSD.*
