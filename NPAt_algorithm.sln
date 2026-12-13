@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "npat_benchmark", "npat_benchmark.vcxproj", "{7617A783-2AB1-5080-AD47-7846E13A913F}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "opcount", "opcount.vcxproj", "{C52F5561-4104-55A5-AE47-401896099045}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "npat_demo_precision", "npat_demo_precision.vcxproj", "{E35604DC-107E-5808-B36A-2BA351285898}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "example_sum", "example_sum.vcxproj", "{21167F62-545B-50AA-B851-4A769566904E}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "npat_benchmark_const", "npat_benchmark_const.vcxproj", "{FA87C753-A80F-54C4-9901-1A07DD74CC09}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "npat_test", "npat_test.vcxproj", "{99BB9954-FF08-5494-BEFD-1BFC39BF32D6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7617A783-2AB1-5080-AD47-7846E13A913F}.Debug|x64.ActiveCfg = Debug|x64
+		{7617A783-2AB1-5080-AD47-7846E13A913F}.Debug|x64.Build.0 = Debug|x64
+		{7617A783-2AB1-5080-AD47-7846E13A913F}.Release|x64.ActiveCfg = Release|x64
+		{7617A783-2AB1-5080-AD47-7846E13A913F}.Release|x64.Build.0 = Release|x64
+		{C52F5561-4104-55A5-AE47-401896099045}.Debug|x64.ActiveCfg = Debug|x64
+		{C52F5561-4104-55A5-AE47-401896099045}.Debug|x64.Build.0 = Debug|x64
+		{C52F5561-4104-55A5-AE47-401896099045}.Release|x64.ActiveCfg = Release|x64
+		{C52F5561-4104-55A5-AE47-401896099045}.Release|x64.Build.0 = Release|x64
+		{E35604DC-107E-5808-B36A-2BA351285898}.Debug|x64.ActiveCfg = Debug|x64
+		{E35604DC-107E-5808-B36A-2BA351285898}.Debug|x64.Build.0 = Debug|x64
+		{E35604DC-107E-5808-B36A-2BA351285898}.Release|x64.ActiveCfg = Release|x64
+		{E35604DC-107E-5808-B36A-2BA351285898}.Release|x64.Build.0 = Release|x64
+		{21167F62-545B-50AA-B851-4A769566904E}.Debug|x64.ActiveCfg = Debug|x64
+		{21167F62-545B-50AA-B851-4A769566904E}.Debug|x64.Build.0 = Debug|x64
+		{21167F62-545B-50AA-B851-4A769566904E}.Release|x64.ActiveCfg = Release|x64
+		{21167F62-545B-50AA-B851-4A769566904E}.Release|x64.Build.0 = Release|x64
+		{FA87C753-A80F-54C4-9901-1A07DD74CC09}.Debug|x64.ActiveCfg = Debug|x64
+		{FA87C753-A80F-54C4-9901-1A07DD74CC09}.Debug|x64.Build.0 = Debug|x64
+		{FA87C753-A80F-54C4-9901-1A07DD74CC09}.Release|x64.ActiveCfg = Release|x64
+		{FA87C753-A80F-54C4-9901-1A07DD74CC09}.Release|x64.Build.0 = Release|x64
+		{99BB9954-FF08-5494-BEFD-1BFC39BF32D6}.Debug|x64.ActiveCfg = Debug|x64
+		{99BB9954-FF08-5494-BEFD-1BFC39BF32D6}.Debug|x64.Build.0 = Debug|x64
+		{99BB9954-FF08-5494-BEFD-1BFC39BF32D6}.Release|x64.ActiveCfg = Release|x64
+		{99BB9954-FF08-5494-BEFD-1BFC39BF32D6}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

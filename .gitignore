@@ -39,3 +39,10 @@
 
 # debug information files
 *.dwo
+
+# Visual Studio / CMake build output
+.vs/
+bin/
+obj/
+build/
+*.user
