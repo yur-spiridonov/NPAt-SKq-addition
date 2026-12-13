@@ -249,7 +249,6 @@ The previous version of this repository (and the materials published on its basi
 | opcount.cpp | Operation count of the algorithms |
 | npat\_test.cpp | Bit-exactness check on varied data (no timing) |
 | npat\_demo\_precision.cpp | Variable precision t = 4…53 |
-| README\_ru.md | This description in Russian |
 | NPAt\_algorithm.sln, \*.vcxproj | Visual Studio 2022 solution and projects |
 | CMakeLists.txt | Build with GCC / Clang via CMake |
 
