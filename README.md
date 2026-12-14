@@ -1,4 +1,4 @@
-# NPAt-algorithm
+# NPAt-SKq-addition.
 
 **IEEE 754 double addition on the integer ALU — bit-exact with the standard and with fewer operations than the software implementation of the IEEE 754 standard (Berkeley SoftFloat)**
 
